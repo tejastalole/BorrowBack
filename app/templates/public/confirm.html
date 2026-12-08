@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Loan Record Confirmation — BorrowBack{% endblock %}
+
+{% block public_content %}
+<div class="auth-shell">
+  <div class="public-confirm-card">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <div class="brand-mark">B</div>
+        <div>
+          <span class="brand-name">BorrowBack</span>
+          <span class="brand-tag">Private Record Confirmation</span>
+        </div>
+      </div>
+      {% if record %}
+        <span class="badge {% if record.status == 'Confirmed' %}badge-success{% elif record.status == 'Disputed' %}badge-danger{% elif record.status == 'Expired' %}badge-neutral{% else %}badge-warning{% endif %}">
+          {{ record.status }}
+        </span>
+      {% endif %}
+    </div>
+
+    {% if not_found %}
+      <div class="empty-state">
+        <div class="empty-state-icon"><i class="bi bi-link-45deg"></i></div>
+        <h3>Invalid Confirmation Link</h3>
+        <p>This confirmation link could not be found. Please ask the lender to generate a fresh link.</p>
+      </div>
+    {% else %}
+      <p class="text-muted" style="margin-top: 0;">
+        <strong>{{ record.lender_display_name }}</strong> shared this personal lending record with you for acknowledgment.
+      </p>
+
+      <div class="card mb-3" style="background: var(--surface-muted); box-shadow: none;">
+        <div class="form-row">
+          <div>
+            <div class="text-muted" style="font-size: 12px;">Borrower Name</div>
+            <div class="fw-600">{{ record.borrower_name }}</div>
+          </div>
+          <div>
+            <div class="text-muted" style="font-size: 12px;">Original Amount</div>
+            <div class="fw-600" style="font-size: 18px; color: var(--primary);">{{ record.amount_formatted }}</div>
+          </div>
+        </div>
+        <div class="form-row mt-2">
+          <div>
+            <div class="text-muted" style="font-size: 12px;">Loan Date</div>
+            <div>{{ record.loan_date }}</div>
+          </div>
+          <div>
+            <div class="text-muted" style="font-size: 12px;">Expected Repayment</div>
+            <div>{{ record.expected_repayment_date }}</div>
+          </div>
+        </div>
+        <div class="mt-2">
+          <div class="text-muted" style="font-size: 12px;">Description</div>
+          <div>{{ record.description }}</div>
+        </div>
+      </div>
+
+      <div id="confirm-feedback"></div>
+
+      {% if record.status == 'Pending' %}
+        <form id="public-confirm-form">
+          <div class="form-group">
+            <label class="form-label" for="borrower-note">Note (optional for confirmation, required if disputing)</label>
+            <textarea id="borrower-note" class="form-control" placeholder="Add a short note or explain any discrepancy..."></textarea>
+          </div>
+          <div class="flex gap-2 wrap">
+            <button type="button" id="btn-confirm-record" class="btn btn-success" style="flex: 1;">
+              <i class="bi bi-check-circle"></i> Confirm Record
+            </button>
+            <button type="button" id="btn-dispute-record" class="btn btn-danger" style="flex: 1;">
+              <i class="bi bi-exclamation-triangle"></i> Dispute Details
+            </button>
+          </div>
+        </form>
+      {% elif record.status == 'Expired' %}
+        <div class="alert alert-warning">
+          <span>This confirmation link has expired. Please request a new confirmation link from the lender.</span>
+        </div>
+      {% else %}
+        <div class="alert {% if record.status == 'Confirmed' %}alert-success{% else %}alert-danger{% endif %}">
+          <span>
+            This record was marked as <strong>{{ record.status }}</strong>
+            {% if record.responded_at %}on {{ record.responded_at[:10] }}{% endif %}.
+            {% if record.borrower_note %}<br>Note: {{ record.borrower_note }}{% endif %}
+          </span>
+        </div>
+      {% endif %}
+
+      <p class="form-hint mt-3" style="border-top: 1px solid var(--border); padding-top: 12px;">
+        Notice: Confirmation only records borrower acknowledgment of the user-entered details. It is not independent proof of money transfer or a legally binding contract.
+      </p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if record and record.status == 'Pending' %}
+<script>
+(function () {
+  const token = {{ token|tojson }};
+  const feedback = document.getElementById("confirm-feedback");
+  const noteInput = document.getElementById("borrower-note");
+  const btnConfirm = document.getElementById("btn-confirm-record");
+  const btnDispute = document.getElementById("btn-dispute-record");
+
+  async function submitAction(action, btn) {
+    BorrowBack.setButtonLoading(btn, true, "Submitting...");
+    feedback.innerHTML = "";
+    try {
+      const res = await BorrowBack.apiFetch("/confirm/" + encodeURIComponent(token) + "/respond", {
+        method: "POST",
+        body: { action: action, note: noteInput.value }
+      });
+      BorrowBack.showToast(res.message, "success");
+      window.location.reload();
+    } catch (err) {
+      feedback.innerHTML = '<div class="alert alert-danger"><span>' + BorrowBack.escapeHtml(err.message) + '</span></div>';
+      BorrowBack.setButtonLoading(btn, false);
+    }
+  }
+
+  btnConfirm.addEventListener("click", () => submitAction("confirm", btnConfirm));
+  btnDispute.addEventListener("click", () => submitAction("dispute", btnDispute));
+})();
+</script>
+{% endif %}
+{% endblock %}

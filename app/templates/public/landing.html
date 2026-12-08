@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}BorrowBack — Never forget money you've lent{% endblock %}
+
+{% block public_content %}
+<header class="landing-nav">
+  <div class="flex items-center gap-2">
+    <div class="brand-mark">B</div>
+    <div>
+      <span class="brand-name">BorrowBack</span>
+      <span class="brand-tag">Personal Lending Tracker</span>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <button type="button" id="theme-toggle-btn" class="btn btn-ghost btn-sm" title="Toggle theme">
+      <i id="theme-toggle-icon" class="bi bi-moon-stars"></i>
+    </button>
+    <a href="{{ url_for('auth.login_page') }}" class="btn btn-secondary">Sign In</a>
+    <a href="{{ url_for('auth.register_page') }}" class="btn btn-primary">Get Started Free</a>
+  </div>
+</header>
+
+<section class="landing-hero">
+  <div>
+    <span class="badge badge-primary mb-2">Built for Friends, Families &amp; Roommates</span>
+    <h1>Never forget money you've lent.</h1>
+    <p class="text-muted" style="font-size: 16px; margin-bottom: 24px;">
+      Track who borrowed from you, monitor partial repayments in real time, share polite WhatsApp reminders, send confirmation links, and generate clean PDF lending receipts.
+    </p>
+    <div class="flex gap-3 wrap">
+      <a href="{{ url_for('auth.register_page') }}" class="btn btn-primary btn-lg">
+        Start Tracking Free <i class="bi bi-arrow-right"></i>
+      </a>
+      <a href="{{ url_for('auth.login_page') }}" class="btn btn-secondary btn-lg">
+        Sign In to Dashboard
+      </a>
+    </div>
+    <p class="form-hint mt-2">Free plan includes 5 active loans &amp; 5 borrowers. Upgrade anytime for ₹49/month.</p>
+  </div>
+
+  <div class="card" style="padding: 24px;">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <div class="text-muted" style="font-size: 12px;">Live Ledger Example</div>
+        <h3 style="font-size: 18px;">Outstanding Overview</h3>
+      </div>
+      <span class="badge badge-success">INR (₹)</span>
+    </div>
+    <div class="form-row mb-3">
+      <div class="card" style="padding: 14px; background: var(--surface-muted); box-shadow: none;">
+        <div class="text-muted" style="font-size: 12px;">Total Lent</div>
+        <div style="font-size: 20px; font-weight: 700;">₹25,000</div>
+      </div>
+      <div class="card" style="padding: 14px; background: var(--surface-muted); box-shadow: none;">
+        <div class="text-muted" style="font-size: 12px;">Outstanding</div>
+        <div style="font-size: 20px; font-weight: 700; color: var(--primary);">₹18,500</div>
+      </div>
+    </div>
+    <div style="border-top: 1px solid var(--border); padding-top: 14px;">
+      <div class="flex items-center justify-between mb-2">
+        <span><strong>Rahul Sharma</strong> &bull; Security deposit</span>
+        <span class="badge badge-primary">Partially Paid</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width: 60%;"></div>
+      </div>
+      <div class="flex justify-between text-muted mt-1" style="font-size: 12px;">
+        <span>Repaid: ₹6,000</span>
+        <span>Remaining: ₹4,000</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="max-width: 1120px; margin: 0 auto; padding: 12px 24px 64px;">
+  <div class="grid-3">
+    <div class="card">
+      <div class="kpi-icon mb-2" style="background: var(--primary-soft); color: var(--primary);">
+        <i class="bi bi-cash-coin"></i>
+      </div>
+      <h3 class="mb-2">Partial Repayments</h3>
+      <p class="text-muted" style="margin: 0;">Record every installment with exact paise-level accuracy and automatic status updates.</p>
+    </div>
+    <div class="card">
+      <div class="kpi-icon mb-2" style="background: var(--success-soft); color: var(--success);">
+        <i class="bi bi-whatsapp"></i>
+      </div>
+      <h3 class="mb-2">Polite Reminders</h3>
+      <p class="text-muted" style="margin: 0;">Generate friendly, professional, or firm reminder templates ready to copy or open in WhatsApp.</p>
+    </div>
+    <div class="card">
+      <div class="kpi-icon mb-2" style="background: var(--warning-soft); color: #B45309;">
+        <i class="bi bi-file-earmark-pdf"></i>
+      </div>
+      <h3 class="mb-2">Confirmations &amp; PDF Receipts</h3>
+      <p class="text-muted" style="margin: 0;">Share private confirmation links with borrowers and export clean PDF receipts &amp; CSV reports.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}

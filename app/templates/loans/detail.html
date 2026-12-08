@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block title %}{{ loan.borrower.full_name }} — Loan #{{ loan.id }} — BorrowBack{% endblock %}
+{% block topbar_context %}Loan Record #{{ loan.id }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <a href="{{ url_for('loans.loans_page') }}" class="text-muted" style="font-size: 13px;"><i class="bi bi-arrow-left"></i> Back to Loans</a>
+    <div class="flex items-center gap-2 mt-1 wrap">
+      <h1 class="page-title">{{ loan.description }}</h1>
+      <span class="badge {% if loan_data.status == 'Fully Paid' %}badge-success{% elif loan_data.status == 'Overdue' %}badge-danger{% elif loan_data.status == 'Partially Paid' %}badge-primary{% else %}badge-warning{% endif %}">{{ loan_data.status }}</span>
+    </div>
+    <p class="page-subtitle">
+      Lent to <a href="{{ url_for('borrowers.borrower_detail_page', borrower_id=loan.borrower_id) }}" class="fw-600">{{ loan_data.borrower_name }}</a>
+      &bull; {{ loan_data.category }} &bull; {{ loan_data.payment_method }}
+    </p>
+  </div>
+
+  <div class="flex gap-2 wrap">
+    {% if loan_data.outstanding_paise > 0 %}
+      <button type="button" id="detail-add-repay-btn" class="btn btn-success">
+        <i class="bi bi-plus-circle"></i> Record Repayment
+      </button>
+    {% endif %}
+    <a href="{{ url_for('loans.download_loan_receipt_pdf', loan_id=loan.id) }}" class="btn btn-secondary">
+      <i class="bi bi-file-earmark-pdf"></i> Download Receipt PDF {% if not is_premium_user %}<span class="badge badge-primary">PRO</span>{% endif %}
+    </a>
+    <a href="{{ url_for('loans.download_loan_receipt_pdf', loan_id=loan.id, inline='1') }}" target="_blank" class="btn btn-secondary">
+      <i class="bi bi-printer"></i> Print PDF
+    </a>
+    <button type="button" id="detail-edit-loan-btn" class="btn btn-secondary">
+      <i class="bi bi-pencil"></i> Edit
+    </button>
+    <button type="button" id="detail-delete-loan-btn" class="btn btn-danger">
+      <i class="bi bi-trash"></i>
+    </button>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Original Principal</div>
+    <div class="kpi-value">{{ loan_data.principal_formatted }}</div>
+    <div class="kpi-meta">Lent on {{ loan_data.loan_date }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Repaid</div>
+    <div class="kpi-value text-success">{{ loan_data.repaid_formatted }}</div>
+    <div class="kpi-meta">{{ loan_data.repayments|length }} repayment(s)</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Outstanding Balance</div>
+    <div class="kpi-value" style="color: var(--primary);">{{ loan_data.outstanding_formatted }}</div>
+    <div class="kpi-meta">Due {{ loan_data.expected_repayment_date }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Repayment Progress</div>
+    <div class="kpi-value">{{ loan_data.progress_percent }}%</div>
+    <div class="progress-track mt-1">
+      <div class="progress-fill {% if loan_data.status == 'Fully Paid' %}success{% endif %}" style="width: {{ loan_data.progress_percent }}%;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-dashboard-main">
+  <!-- Repayment History -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Repayment History</h3>
+        <p class="card-subtitle">Partial or full installments recorded against this loan</p>
+      </div>
+      {% if loan_data.outstanding_paise > 0 %}
+        <button type="button" id="detail-add-repay-btn-2" class="btn btn-primary btn-sm">+ Add Repayment</button>
+      {% endif %}
+    </div>
+
+    {% if loan_data.repayments %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Method</th>
+              <th>Amount</th>
+              <th>Notes</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in loan_data.repayments %}
+              <tr>
+                <td>{{ r.repayment_date }}</td>
+                <td>
+                  {{ r.payment_method }}
+                  {% if r.transaction_reference %}
+                    <div class="text-muted" style="font-size: 11.5px;">{{ r.transaction_reference }}</div>
+                  {% endif %}
+                </td>
+                <td class="fw-600 text-success">
+                  {{ r.amount_formatted }}
+                  {% if r.is_correction %}
+                    <span class="badge badge-warning" title="Corrected entry">Corrected</span>
+                  {% endif %}
+                </td>
+                <td>{{ r.notes or '-' }}</td>
+                <td class="text-right">
+                  <button type="button" class="btn btn-ghost btn-sm edit-repay-btn"
+                    data-id="{{ r.id }}"
+                    data-amount="{{ r.amount }}"
+                    data-date="{{ r.repayment_date }}"
+                    data-method="{{ r.payment_method }}"
+                    data-ref="{{ r.transaction_reference }}"
+                    data-notes="{{ r.notes }}">
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm text-danger delete-repay-btn" data-id="{{ r.id }}">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding: 28px 12px;">
+        <h3>No repayments recorded yet</h3>
+        <p>When {{ loan_data.borrower_name }} returns part or all of the amount, record it here.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Borrower Confirmation & Metadata -->
+  <div class="flex" style="flex-direction: column; gap: 18px;">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Borrower Confirmation</h3>
+          <p class="card-subtitle">Share a private link for acknowledgment</p>
+        </div>
+        <span class="badge {% if loan_data.confirmation_status == 'Confirmed' %}badge-success{% elif loan_data.confirmation_status == 'Disputed' %}badge-danger{% elif loan_data.confirmation_status == 'Pending' %}badge-warning{% else %}badge-neutral{% endif %}">
+          {{ loan_data.confirmation_status }}
+        </span>
+      </div>
+
+      <p class="text-muted" style="font-size: 13px; margin-top: 0;">
+        Confirmation records borrower acknowledgment of the loan details. It is not independent proof of payment or legal enforceability.
+      </p>
+
+      <button type="button" id="generate-conf-link-btn" class="btn btn-primary" style="width: 100%;">
+        <i class="bi bi-link-45deg"></i> Generate Confirmation Link {% if not is_premium_user %}<span class="badge badge-neutral">PRO</span>{% endif %}
+      </button>
+
+      <div id="conf-link-output" class="mt-2" style="display: none;">
+        <label class="form-label">Shareable Link (copy and send manually)</label>
+        <div class="flex gap-2">
+          <input type="text" id="conf-link-input" class="form-control" readonly>
+          <button type="button" id="copy-conf-link-btn" class="btn btn-secondary">Copy</button>
+        </div>
+      </div>
+
+      {% if confirmation %}
+        <div class="mt-3" style="border-top: 1px solid var(--border); padding-top: 12px;">
+          <div class="fw-600 mb-1" style="font-size: 12.5px;">Confirmation Audit History</div>
+          {% if confirmation.borrower_note %}
+            <div class="alert alert-info mb-2"><span><strong>Borrower Note:</strong> {{ confirmation.borrower_note }}</span></div>
+          {% endif %}
+          <ul style="margin: 0; padding-left: 18px; font-size: 12.5px;" class="text-muted">
+            {% for item in confirmation.history %}
+              <li><strong>{{ item.status }}</strong> ({{ item.timestamp[:10] }}) — {{ item.note }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h3 class="card-title mb-2">Loan Details &amp; Reminder</h3>
+      <div style="font-size: 13px;" class="text-muted">
+        {% if loan_data.transaction_reference %}
+          <div class="mb-1"><strong>Reference:</strong> {{ loan_data.transaction_reference }}</div>
+        {% endif %}
+        <div class="mb-2"><strong>Notes:</strong> {{ loan_data.notes or 'No extra notes' }}</div>
+      </div>
+      {% if loan_data.outstanding_paise > 0 %}
+        <a href="{{ url_for('reminders.reminders_page') }}?loan_id={{ loan.id }}" class="btn btn-secondary" style="width: 100%;">
+          <i class="bi bi-whatsapp text-success"></i> Create Reminder / WhatsApp Message
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Repayment Modal -->
+<div id="detail-repay-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="dr-modal-title">Record Repayment</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="detail-repay-modal">&times;</button>
+    </div>
+    <form id="detail-repay-form">
+      <input type="hidden" id="dr-id">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="dr-amount">Amount ({{ loan_data.currency }})</label>
+          <input type="number" step="0.01" min="0.01" id="dr-amount" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="dr-date">Repayment Date</label>
+          <input type="date" id="dr-date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="dr-method">Payment Method</label>
+          <select id="dr-method" class="form-control">
+            {% for pm in payment_methods %}<option value="{{ pm }}">{{ pm }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="dr-ref">Transaction Reference</label>
+          <input type="text" id="dr-ref" class="form-control">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="dr-notes">Notes</label>
+        <textarea id="dr-notes" class="form-control" placeholder="Partial payment or correction reason..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="detail-repay-modal">Cancel</button>
+        <button type="submit" id="dr-submit-btn" class="btn btn-success">Save Repayment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Loan Modal -->
+<div id="detail-edit-loan-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Edit Loan</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="detail-edit-loan-modal">&times;</button>
+    </div>
+    <form id="detail-edit-loan-form">
+      <div class="form-group">
+        <label class="form-label" for="el-borrower">Borrower</label>
+        <select id="el-borrower" class="form-control" required>
+          {% for b in borrowers %}
+            <option value="{{ b.id }}" {% if b.id == loan.borrower_id %}selected{% endif %}>{{ b.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="el-amount">Principal Amount</label>
+          <input type="number" step="0.01" min="0.01" id="el-amount" class="form-control" value="{{ loan_data.principal_amount }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="el-category">Category</label>
+          <select id="el-category" class="form-control">
+            {% for cat in categories %}
+              <option value="{{ cat }}" {% if cat == loan.category %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="el-loan-date">Loan Date</label>
+          <input type="date" id="el-loan-date" class="form-control" value="{{ loan_data.loan_date }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="el-due-date">Expected Repayment Date</label>
+          <input type="date" id="el-due-date" class="form-control" value="{{ loan_data.expected_repayment_date }}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="el-method">Payment Method</label>
+          <select id="el-method" class="form-control">
+            {% for pm in payment_methods %}
+              <option value="{{ pm }}" {% if pm == loan.payment_method %}selected{% endif %}>{{ pm }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="el-ref">Transaction Reference</label>
+          <input type="text" id="el-ref" class="form-control" value="{{ loan_data.transaction_reference }}">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="el-desc">Description</label>
+        <input type="text" id="el-desc" class="form-control" value="{{ loan.description }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="el-notes">Notes</label>
+        <textarea id="el-notes" class="form-control">{{ loan_data.notes }}</textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="detail-edit-loan-modal">Cancel</button>
+        <button type="submit" id="el-submit-btn" class="btn btn-primary">Update Loan</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.LOAN_DETAIL_CONTEXT = {
+  loanId: {{ loan.id }},
+  outstandingAmount: {{ loan_data.outstanding_amount }}
+};
+</script>
+<script src="{{ url_for('static', filename='js/loans.js') }}"></script>
+{% endblock %}

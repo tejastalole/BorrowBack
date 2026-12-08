@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Account Settings — BorrowBack{% endblock %}
+{% block topbar_context %}Profile, Security &amp; Privacy{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-subtitle">Manage your profile, security, theme preference, and personal data.</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3 class="card-title mb-2">Profile &amp; Preferences</h3>
+    <form id="profile-form">
+      <div class="form-group">
+        <label class="form-label" for="prof-name">Full Name</label>
+        <input type="text" id="prof-name" class="form-control" value="{{ current_user.full_name }}" required minlength="2">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="prof-email">Email</label>
+        <input type="email" id="prof-email" class="form-control" value="{{ current_user.email }}" disabled>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="prof-currency">Default Currency</label>
+          <select id="prof-currency" class="form-control">
+            <option value="INR" {% if current_user.preferred_currency == 'INR' %}selected{% endif %}>INR (₹)</option>
+            <option value="USD" {% if current_user.preferred_currency == 'USD' %}selected{% endif %}>USD ($)</option>
+            <option value="EUR" {% if current_user.preferred_currency == 'EUR' %}selected{% endif %}>EUR (€)</option>
+            <option value="GBP" {% if current_user.preferred_currency == 'GBP' %}selected{% endif %}>GBP (£)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="prof-theme">Theme</label>
+          <select id="prof-theme" class="form-control">
+            <option value="light" {% if current_user.theme_preference == 'light' %}selected{% endif %}>Light</option>
+            <option value="dark" {% if current_user.theme_preference == 'dark' %}selected{% endif %}>Dark</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" id="prof-submit" class="btn btn-primary">Save Preferences</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title mb-2">Change Password</h3>
+    <form id="password-form">
+      <div class="form-group">
+        <label class="form-label" for="pw-current">Current Password</label>
+        <input type="password" id="pw-current" class="form-control" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pw-new">New Password</label>
+        <input type="password" id="pw-new" class="form-control" required minlength="8">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pw-confirm">Confirm New Password</label>
+        <input type="password" id="pw-confirm" class="form-control" required minlength="8">
+      </div>
+      <button type="submit" id="pw-submit" class="btn btn-primary">Update Password</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid-2 mt-3">
+  <div class="card">
+    <h3 class="card-title mb-1">Data Export</h3>
+    <p class="text-muted">Download a portable JSON archive containing your borrowers, loans, and repayment history.</p>
+    <a href="{{ url_for('auth.api_export_data') }}" class="btn btn-secondary">
+      <i class="bi bi-download"></i> Export My Data (JSON)
+    </a>
+  </div>
+
+  <div class="card" style="border-color: rgba(239, 68, 68, 0.35);">
+    <h3 class="card-title text-danger mb-1">Delete Account</h3>
+    <p class="text-muted">Permanently erase your BorrowBack account and all associated lending records.</p>
+    <form id="delete-account-form" class="flex gap-2 wrap">
+      <input type="password" id="del-password" class="form-control" style="flex: 1; min-width: 180px;" placeholder="Confirm current password" required>
+      <button type="submit" id="del-submit" class="btn btn-danger">Delete Account</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.getElementById("profile-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("prof-submit");
+    BorrowBack.setButtonLoading(btn, true, "Saving...");
+    try {
+      const theme = document.getElementById("prof-theme").value;
+      const res = await BorrowBack.apiFetch("/api/auth/profile", {
+        method: "PUT",
+        body: {
+          full_name: document.getElementById("prof-name").value,
+          preferred_currency: document.getElementById("prof-currency").value,
+          theme_preference: theme,
+        },
+      });
+      BorrowBack.applyTheme(theme);
+      BorrowBack.showToast(res.message, "success");
+    } catch (err) {
+      BorrowBack.showToast(err.message, "danger");
+    } finally {
+      BorrowBack.setButtonLoading(btn, false);
+    }
+  });
+
+  document.getElementById("password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("pw-submit");
+    BorrowBack.setButtonLoading(btn, true, "Updating...");
+    try {
+      const res = await BorrowBack.apiFetch("/api/auth/change-password", {
+        method: "POST",
+        body: {
+          current_password: document.getElementById("pw-current").value,
+          new_password: document.getElementById("pw-new").value,
+          confirm_password: document.getElementById("pw-confirm").value,
+        },
+      });
+      BorrowBack.showToast(res.message, "success");
+      e.target.reset();
+    } catch (err) {
+      BorrowBack.showToast(err.message, "danger");
+    } finally {
+      BorrowBack.setButtonLoading(btn, false);
+    }
+  });
+
+  document.getElementById("delete-account-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const ok = await BorrowBack.confirmDialog({
+      title: "Delete Account Permanently",
+      message: "All borrowers, loans, repayments, and receipts will be permanently deleted.",
+      confirmText: "Yes, Delete Everything",
+      danger: true,
+    });
+    if (!ok) return;
+    const btn = document.getElementById("del-submit");
+    BorrowBack.setButtonLoading(btn, true, "Deleting...");
+    try {
+      await BorrowBack.apiFetch("/api/auth/delete-account", {
+        method: "POST",
+        body: { password: document.getElementById("del-password").value },
+      });
+      window.location.href = "/";
+    } catch (err) {
+      BorrowBack.showToast(err.message, "danger");
+      BorrowBack.setButtonLoading(btn, false);
+    }
+  });
+})();
+</script>
+{% endblock %}

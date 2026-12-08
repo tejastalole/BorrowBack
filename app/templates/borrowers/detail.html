@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ borrower.full_name }} — Borrower Details{% endblock %}
+{% block topbar_context %}Borrower Profile &amp; Lending History{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <a href="{{ url_for('borrowers.borrowers_page') }}" class="text-muted" style="font-size: 13px;"><i class="bi bi-arrow-left"></i> Back to Borrowers</a>
+    <h1 class="page-title mt-1">{{ borrower.full_name }}</h1>
+    <p class="page-subtitle">
+      {% if borrower.phone %}<i class="bi bi-telephone"></i> {{ borrower.phone }}{% endif %}
+      {% if borrower.email %} &bull; <i class="bi bi-envelope"></i> {{ borrower.email }}{% endif %}
+      {% if borrower.address %} &bull; <i class="bi bi-geo-alt"></i> {{ borrower.address }}{% endif %}
+    </p>
+  </div>
+  <div class="flex gap-2">
+    <a href="{{ url_for('reminders.reminders_page') }}?borrower_id={{ borrower.id }}" class="btn btn-secondary">
+      <i class="bi bi-whatsapp"></i> Send Reminder
+    </a>
+    <a href="{{ url_for('loans.loans_page') }}" class="btn btn-primary">
+      <i class="bi bi-plus-lg"></i> New Loan
+    </a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Lent</div>
+    <div class="kpi-value">{{ summary.total_lent_formatted }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Total Repaid</div>
+    <div class="kpi-value text-success">{{ summary.total_repaid_formatted }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Outstanding Balance</div>
+    <div class="kpi-value" style="color: var(--primary);">{{ summary.outstanding_formatted }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Active / Overdue Loans</div>
+    <div class="kpi-value">{{ summary.active_loans }} <span class="text-danger" style="font-size: 14px;">({{ summary.overdue_loans }} overdue)</span></div>
+  </div>
+</div>
+
+{% if borrower.notes %}
+  <div class="card mb-3">
+    <h3 class="card-title mb-1">Notes</h3>
+    <p class="text-muted" style="margin: 0;">{{ borrower.notes }}</p>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Lending History</h3>
+      <p class="card-subtitle">{{ loans|length }} loan record(s) with {{ borrower.full_name }}</p>
+    </div>
+  </div>
+  {% if loans %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Description</th>
+            <th>Category</th>
+            <th>Loan Date</th>
+            <th>Due Date</th>
+            <th>Principal</th>
+            <th>Repaid</th>
+            <th>Outstanding</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for loan in loans %}
+            <tr>
+              <td class="fw-600">{{ loan.description }}</td>
+              <td>{{ loan.category }}</td>
+              <td>{{ loan.loan_date }}</td>
+              <td>{{ loan.expected_repayment_date }}</td>
+              <td>{{ loan.principal_formatted }}</td>
+              <td>{{ loan.repaid_formatted }}</td>
+              <td class="fw-600">{{ loan.outstanding_formatted }}</td>
+              <td>
+                <span class="badge {% if loan.status == 'Fully Paid' %}badge-success{% elif loan.status == 'Overdue' %}badge-danger{% elif loan.status == 'Partially Paid' %}badge-primary{% else %}badge-warning{% endif %}">{{ loan.status }}</span>
+              </td>
+              <td class="text-right"><a href="{{ url_for('loans.loan_detail_page', loan_id=loan.id) }}" class="btn btn-secondary btn-sm">Open</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No loans yet for {{ borrower.full_name }}</h3>
+      <p>Create a loan from the Loans page to begin tracking repayments.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Analytics — BorrowBack{% endblock %}
+{% block topbar_context %}Reports &amp; Exports{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports &amp; Analytics</h1>
+    <p class="page-subtitle">Filter lending trends, borrower balances, overdue reports, and export CSV/PDF.</p>
+  </div>
+  <div class="flex gap-2 wrap no-print">
+    {% set q = "period=" ~ summary.period ~ "&start_date=" ~ (summary.start_date or "") ~ "&end_date=" ~ (summary.end_date or "") %}
+    <a href="{{ url_for('reports.api_export_csv') }}?{{ q }}" class="btn btn-secondary">
+      <i class="bi bi-filetype-csv"></i> Export CSV {% if not is_premium_user %}<span class="badge badge-primary">PRO</span>{% endif %}
+    </a>
+    <a href="{{ url_for('reports.api_export_pdf') }}?{{ q }}" class="btn btn-secondary">
+      <i class="bi bi-file-earmark-pdf"></i> Export PDF {% if not is_premium_user %}<span class="badge badge-primary">PRO</span>{% endif %}
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-primary">
+      <i class="bi bi-printer"></i> Print Report
+    </button>
+  </div>
+</div>
+
+<!-- Period Filter Bar -->
+<div class="card mb-3 no-print">
+  <form method="GET" action="{{ url_for('reports.reports_page') }}" id="report-filter-form" class="toolbar" style="margin-bottom: 0;">
+    <select name="period" id="rep-period" class="form-control" style="width: auto; min-width: 170px;">
+      <option value="all" {% if summary.period == 'all' %}selected{% endif %}>All Time</option>
+      <option value="today" {% if summary.period == 'today' %}selected{% endif %}>Today</option>
+      <option value="this_week" {% if summary.period == 'this_week' %}selected{% endif %}>This Week</option>
+      <option value="this_month" {% if summary.period == 'this_month' %}selected{% endif %}>This Month</option>
+      <option value="last_month" {% if summary.period == 'last_month' %}selected{% endif %}>Last Month</option>
+      <option value="this_year" {% if summary.period == 'this_year' %}selected{% endif %}>This Year</option>
+      <option value="custom" {% if summary.period == 'custom' %}selected{% endif %}>Custom Date Range</option>
+    </select>
+    <input type="date" name="start_date" id="rep-start" class="form-control" style="width: auto;" value="{{ summary.start_date or '' }}">
+    <input type="date" name="end_date" id="rep-end" class="form-control" style="width: auto;" value="{{ summary.end_date or '' }}">
+    <button type="submit" class="btn btn-primary">Apply Filter</button>
+  </form>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Money Lent ({{ summary.period_label }})</div>
+    <div class="kpi-value">{{ summary.total_lent_formatted }}</div>
+    <div class="kpi-meta">{{ summary.total_loans }} loan(s)</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Money Received ({{ summary.period_label }})</div>
+    <div class="kpi-value text-success">{{ summary.total_received_formatted }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Outstanding Balance</div>
+    <div class="kpi-value" style="color: var(--primary);">{{ summary.outstanding_formatted }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Overdue / Completed</div>
+    <div class="kpi-value">{{ summary.overdue_loans|length }} <span class="text-muted" style="font-size: 13px;">overdue</span> / {{ summary.completed_loans|length }} <span class="text-success" style="font-size: 13px;">paid</span></div>
+  </div>
+</div>
+
+<div class="grid-dashboard-main">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Monthly Lending &amp; Repayment Trends</h3>
+        <p class="card-subtitle">Grouped by month for the selected timeframe</p>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="reportsTrendChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Loan Status Distribution</h3>
+        <p class="card-subtitle">Breakdown across Pending, Partially Paid, Paid, Overdue</p>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="reportsStatusChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Borrower-wise Outstanding Report</h3>
+      <p class="card-subtitle">Sorted by highest outstanding balance</p>
+    </div>
+  </div>
+  {% if borrowers %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Borrower</th>
+            <th>Loans</th>
+            <th>Active</th>
+            <th>Overdue</th>
+            <th>Total Lent</th>
+            <th>Repaid</th>
+            <th>Outstanding</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in borrowers %}
+            <tr>
+              <td class="fw-600"><a href="{{ url_for('borrowers.borrower_detail_page', borrower_id=b.borrower_id) }}">{{ b.borrower_name }}</a></td>
+              <td>{{ b.total_loans }}</td>
+              <td>{{ b.active_loans }}</td>
+              <td>{% if b.overdue_loans > 0 %}<span class="badge badge-danger">{{ b.overdue_loans }}</span>{% else %}0{% endif %}</td>
+              <td>{{ b.lent_formatted }}</td>
+              <td class="text-success">{{ b.repaid_formatted }}</td>
+              <td class="fw-600">{{ b.outstanding_formatted }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state" style="padding: 24px;"><p style="margin: 0;">No data for the selected date range.</p></div>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Overdue Loan Report ({{ summary.overdue_loans|length }})</h3>
+    </div>
+    {% if summary.overdue_loans %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Borrower</th><th>Due</th><th>Outstanding</th></tr></thead>
+          <tbody>
+            {% for l in summary.overdue_loans %}
+              <tr>
+                <td><a href="{{ url_for('loans.loan_detail_page', loan_id=l.id) }}" class="fw-600">{{ l.borrower_name }}</a></td>
+                <td><span class="badge badge-danger">{{ l.expected_repayment_date }}</span></td>
+                <td class="fw-600 text-danger">{{ l.outstanding_formatted }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted">No overdue loans in this period.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Completed Loan Report ({{ summary.completed_loans|length }})</h3>
+    </div>
+    {% if summary.completed_loans %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Borrower</th><th>Loan Date</th><th>Principal</th></tr></thead>
+          <tbody>
+            {% for l in summary.completed_loans %}
+              <tr>
+                <td><a href="{{ url_for('loans.loan_detail_page', loan_id=l.id) }}" class="fw-600">{{ l.borrower_name }}</a></td>
+                <td>{{ l.loan_date }}</td>
+                <td class="fw-600 text-success">{{ l.principal_formatted }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted">No completed loans in this period.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.REPORTS_DATA = {
+  monthly: {{ monthly|tojson }},
+  statusDistribution: {{ summary.status_distribution|tojson }}
+};
+</script>
+<script src="{{ url_for('static', filename='js/reports.js') }}"></script>
+{% endblock %}

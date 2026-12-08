@@ -1,0 +1,365 @@
+{% extends "base.html" %}
+{% block title %}Reminders &amp; WhatsApp Generator — BorrowBack{% endblock %}
+{% block topbar_context %}Repayment Reminders &amp; Polite Messaging{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reminders &amp; WhatsApp</h1>
+    <p class="page-subtitle">Track upcoming or overdue returns and generate polite reminder messages to share manually.</p>
+  </div>
+  {% if active_loans %}
+    <button type="button" id="open-reminder-modal-btn" class="btn btn-primary">
+      <i class="bi bi-bell-plus"></i> Schedule Reminder
+    </button>
+  {% endif %}
+</div>
+
+<div class="grid-dashboard-main">
+  <!-- Left: Alerts & Scheduled Reminders -->
+  <div class="flex" style="flex-direction: column; gap: 18px;">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Live Repayment Notifications</h3>
+          <p class="card-subtitle">Overdue and upcoming repayments within the next 3 days</p>
+        </div>
+      </div>
+      {% if alerts.notifications %}
+        <div class="flex" style="flex-direction: column; gap: 10px;">
+          {% for n in alerts.notifications %}
+            <div class="alert {% if n.type == 'overdue' %}alert-danger{% else %}alert-warning{% endif %}" style="margin-bottom: 0;">
+              <div>
+                <strong>{% if n.type == 'overdue' %}Overdue{% else %}Due Soon{% endif %}:</strong> {{ n.message }}
+              </div>
+              <a href="{{ url_for('loans.loan_detail_page', loan_id=n.loan_id) }}" class="btn btn-secondary btn-sm">Open</a>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state" style="padding: 20px;">
+          <p style="margin: 0;">All caught up! No overdue or imminent repayments right now.</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Reminder History &amp; Schedule</h3>
+          <p class="card-subtitle">Custom reminder dates and sent logs</p>
+        </div>
+      </div>
+      {% if alerts.reminders %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Borrower</th>
+                <th>Reminder Date</th>
+                <th>Tone</th>
+                <th>Status</th>
+                <th class="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in alerts.reminders %}
+                <tr>
+                  <td>
+                    <div class="fw-600">{{ r.borrower_name }}</div>
+                    <div class="text-muted" style="font-size: 12px;">{{ r.outstanding_formatted }} &bull; {{ r.loan_description }}</div>
+                  </td>
+                  <td>{{ r.reminder_date }}</td>
+                  <td>{{ r.tone }}</td>
+                  <td>
+                    <span class="badge {% if r.status == 'Sent' %}badge-success{% elif r.status == 'Due' %}badge-warning{% elif r.status == 'Scheduled' %}badge-primary{% else %}badge-neutral{% endif %}">{{ r.status }}</span>
+                  </td>
+                  <td class="text-right">
+                    <div class="flex gap-2" style="justify-content: flex-end;">
+                      {% if r.status != 'Sent' %}
+                        <button type="button" class="btn btn-ghost btn-sm mark-sent-btn text-success" data-id="{{ r.id }}" title="Mark Sent"><i class="bi bi-check2-all"></i></button>
+                      {% endif %}
+                      <button type="button" class="btn btn-ghost btn-sm use-msg-btn" data-msg="{{ r.message_text }}" data-phone="{{ r.borrower_phone }}" title="Load in Generator"><i class="bi bi-whatsapp text-success"></i></button>
+                      <button type="button" class="btn btn-ghost btn-sm del-rem-btn text-danger" data-id="{{ r.id }}" title="Delete"><i class="bi bi-trash"></i></button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state" style="padding: 24px;">
+          <p style="margin: 0;">No custom reminders scheduled yet.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right: Dedicated WhatsApp Message Generator -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title"><i class="bi bi-whatsapp text-success"></i> WhatsApp Message Generator</h3>
+        <p class="card-subtitle">Generate polite messages and open WhatsApp manually</p>
+      </div>
+    </div>
+
+    <form id="wa-generator-form">
+      <div class="form-group">
+        <label class="form-label" for="wa-loan-preset">Quick-fill from Active Loan (optional)</label>
+        <select id="wa-loan-preset" class="form-control">
+          <option value="">Choose an active loan or enter manually...</option>
+          {% for l in active_loans %}
+            <option value="{{ l.id }}"
+              data-borrower="{{ l.borrower_name }}"
+              data-phone="{{ l.borrower_phone }}"
+              data-amount="{{ l.outstanding_amount }}"
+              data-due="{{ l.expected_repayment_date }}">
+              {{ l.borrower_name }} — {{ l.outstanding_formatted }} (Due {{ l.expected_repayment_date }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="wa-borrower-name">Borrower Name</label>
+          <input type="text" id="wa-borrower-name" class="form-control" required placeholder="Rahul Sharma">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wa-phone">Phone (optional)</label>
+          <input type="text" id="wa-phone" class="form-control" placeholder="9876543210">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="wa-amount">Outstanding Amount</label>
+          <input type="number" step="0.01" min="0.01" id="wa-amount" class="form-control" required placeholder="1500">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wa-due">Due Date</label>
+          <input type="date" id="wa-due" class="form-control" value="{{ today_iso }}">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="wa-tone">Reminder Tone</label>
+        <select id="wa-tone" class="form-control">
+          {% for t in tones %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+        </select>
+      </div>
+
+      <button type="submit" id="wa-generate-btn" class="btn btn-primary" style="width: 100%;">
+        <i class="bi bi-magic"></i> Generate Polite Message
+      </button>
+    </form>
+
+    <div class="form-group mt-3">
+      <label class="form-label" for="wa-preview">Message Preview (editable before sharing)</label>
+      <textarea id="wa-preview" class="form-control" style="min-height: 110px;" placeholder="Generated reminder message will appear here..."></textarea>
+    </div>
+
+    <div class="flex gap-2 wrap">
+      <button type="button" id="wa-copy-btn" class="btn btn-secondary" style="flex: 1;">
+        <i class="bi bi-clipboard"></i> Copy Message
+      </button>
+      <a id="wa-open-link" href="https://wa.me/" target="_blank" rel="noopener noreferrer" class="btn btn-success" style="flex: 1;">
+        <i class="bi bi-whatsapp"></i> Open WhatsApp
+      </a>
+    </div>
+    <p class="form-hint mt-2">BorrowBack never sends WhatsApp messages automatically — you review, edit, and send manually.</p>
+  </div>
+</div>
+
+<!-- Schedule Reminder Modal -->
+<div id="reminder-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Schedule Repayment Reminder</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="reminder-modal">&times;</button>
+    </div>
+    <form id="reminder-form">
+      <div class="form-group">
+        <label class="form-label" for="rm-loan">Select Loan</label>
+        <select id="rm-loan" class="form-control" required>
+          <option value="">Choose active loan...</option>
+          {% for l in active_loans %}
+            <option value="{{ l.id }}">{{ l.borrower_name }} — {{ l.outstanding_formatted }} (Due {{ l.expected_repayment_date }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="rm-date">Reminder Date</label>
+          <input type="date" id="rm-date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rm-tone">Tone</label>
+          <select id="rm-tone" class="form-control">
+            {% for t in tones %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="rm-msg">Custom Message (leave blank to auto-generate)</label>
+        <textarea id="rm-msg" class="form-control" placeholder="Optional custom reminder text..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="reminder-modal">Cancel</button>
+        <button type="submit" id="rm-submit-btn" class="btn btn-primary">Save Reminder</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+
+  function updateWaHref() {
+    const msg = document.getElementById("wa-preview").value || "";
+    const phoneDigits = (document.getElementById("wa-phone").value || "").replace(/\D/g, "");
+    const targetPhone = phoneDigits.length === 10 ? "91" + phoneDigits : phoneDigits;
+    const base = targetPhone ? `https://wa.me/${targetPhone}?text=` : "https://wa.me/?text=";
+    document.getElementById("wa-open-link").href = base + encodeURIComponent(msg);
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const openBtn = document.getElementById("open-reminder-modal-btn");
+    if (openBtn) openBtn.addEventListener("click", () => BorrowBack.openModal("reminder-modal"));
+
+    const preset = document.getElementById("wa-loan-preset");
+    if (preset) {
+      preset.addEventListener("change", () => {
+        const opt = preset.options[preset.selectedIndex];
+        if (!opt || !opt.value) return;
+        document.getElementById("wa-borrower-name").value = opt.dataset.borrower || "";
+        document.getElementById("wa-phone").value = opt.dataset.phone || "";
+        document.getElementById("wa-amount").value = opt.dataset.amount || "";
+        document.getElementById("wa-due").value = opt.dataset.due || "";
+      });
+    }
+
+    // Preselect loan_id query param if present
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("loan_id") && preset) {
+      preset.value = params.get("loan_id");
+      preset.dispatchEvent(new Event("change"));
+    }
+
+    const genForm = document.getElementById("wa-generator-form");
+    if (genForm) {
+      genForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById("wa-generate-btn");
+        BorrowBack.setButtonLoading(btn, true, "Generating...");
+        try {
+          const res = await BorrowBack.apiFetch("/api/messages/generate", {
+            method: "POST",
+            body: {
+              borrower_name: document.getElementById("wa-borrower-name").value,
+              phone: document.getElementById("wa-phone").value,
+              amount: document.getElementById("wa-amount").value,
+              due_date: document.getElementById("wa-due").value,
+              tone: document.getElementById("wa-tone").value,
+            },
+          });
+          document.getElementById("wa-preview").value = res.message_text;
+          document.getElementById("wa-open-link").href = res.whatsapp_url;
+          BorrowBack.showToast("Message generated!", "success");
+        } catch (err) {
+          BorrowBack.showToast(err.message, "danger");
+        } finally {
+          BorrowBack.setButtonLoading(btn, false);
+        }
+      });
+    }
+
+    document.getElementById("wa-preview").addEventListener("input", updateWaHref);
+    document.getElementById("wa-phone").addEventListener("input", updateWaHref);
+
+    document.getElementById("wa-copy-btn").addEventListener("click", async () => {
+      const text = document.getElementById("wa-preview").value;
+      if (!text) return BorrowBack.showToast("Generate or type a message first.", "warning");
+      try {
+        await navigator.clipboard.writeText(text);
+        BorrowBack.showToast("Message copied to clipboard.", "success");
+      } catch (_) {
+        BorrowBack.showToast("Could not access clipboard automatically.", "warning");
+      }
+    });
+
+    const remForm = document.getElementById("reminder-form");
+    if (remForm) {
+      remForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById("rm-submit-btn");
+        BorrowBack.setButtonLoading(btn, true, "Saving...");
+        try {
+          const res = await BorrowBack.apiFetch("/api/reminders", {
+            method: "POST",
+            body: {
+              loan_id: document.getElementById("rm-loan").value,
+              reminder_date: document.getElementById("rm-date").value,
+              tone: document.getElementById("rm-tone").value,
+              message_text: document.getElementById("rm-msg").value,
+            },
+          });
+          BorrowBack.showToast(res.message, "success");
+          window.location.reload();
+        } catch (err) {
+          BorrowBack.showToast(err.message, "danger");
+          BorrowBack.setButtonLoading(btn, false);
+        }
+      });
+    }
+
+    document.querySelectorAll(".mark-sent-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await BorrowBack.apiFetch(`/api/reminders/${btn.dataset.id}`, {
+            method: "PUT",
+            body: { status: "Sent" },
+          });
+          BorrowBack.showToast("Reminder marked as sent.", "success");
+          window.location.reload();
+        } catch (err) {
+          BorrowBack.showToast(err.message, "danger");
+        }
+      });
+    });
+
+    document.querySelectorAll(".use-msg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("wa-preview").value = btn.dataset.msg || "";
+        document.getElementById("wa-phone").value = btn.dataset.phone || "";
+        updateWaHref();
+        BorrowBack.showToast("Loaded reminder into WhatsApp generator.", "info");
+      });
+    });
+
+    document.querySelectorAll(".del-rem-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const ok = await BorrowBack.confirmDialog({
+          title: "Delete Reminder",
+          message: "Remove this reminder from your schedule?",
+          confirmText: "Delete",
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          await BorrowBack.apiFetch(`/api/reminders/${btn.dataset.id}`, { method: "DELETE" });
+          window.location.reload();
+        } catch (err) {
+          BorrowBack.showToast(err.message, "danger");
+        }
+      });
+    });
+  });
+})();
+</script>
+{% endblock %}

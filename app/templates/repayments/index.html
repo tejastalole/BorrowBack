@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Repayments — BorrowBack{% endblock %}
+{% block topbar_context %}Repayment Ledger{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Repayments</h1>
+    <p class="page-subtitle">Record partial or full repayments and review your audit trail.</p>
+  </div>
+  {% if active_loans %}
+    <button type="button" id="open-repay-modal-btn" class="btn btn-primary">
+      <i class="bi bi-plus-lg"></i> Record Repayment
+    </button>
+  {% endif %}
+</div>
+
+<div class="card">
+  {% if repayments %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Borrower &amp; Loan</th>
+            <th>Method</th>
+            <th>Amount</th>
+            <th>Notes</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in repayments %}
+            <tr>
+              <td>{{ r.repayment_date.isoformat() }}</td>
+              <td>
+                <a href="{{ url_for('loans.loan_detail_page', loan_id=r.loan_id) }}" class="fw-600">{{ r.loan.borrower.full_name }}</a>
+                <div class="text-muted" style="font-size: 12px;">{{ r.loan.description }}</div>
+              </td>
+              <td>{{ r.payment_method }}</td>
+              <td class="fw-600 text-success">
+                {{ format_currency(r.amount_paise, r.loan.currency) }}
+                {% if r.is_correction %}<span class="badge badge-warning">Corrected</span>{% endif %}
+              </td>
+              <td>{{ r.notes or '-' }}</td>
+              <td class="text-right">
+                <a href="{{ url_for('loans.loan_detail_page', loan_id=r.loan_id) }}" class="btn btn-ghost btn-sm">View Loan</a>
+                <button type="button" class="btn btn-ghost btn-sm text-danger del-repay-btn" data-id="{{ r.id }}"><i class="bi bi-trash"></i></button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-arrow-left-right"></i></div>
+      <h3>No repayments recorded yet</h3>
+      <p>Once borrowers start returning money, every partial or full installment appears here.</p>
+      {% if active_loans %}
+        <button type="button" id="empty-repay-btn" class="btn btn-primary">Record First Repayment</button>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+
+<!-- Record Repayment Modal -->
+<div id="repayment-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Record Repayment</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="repayment-modal">&times;</button>
+    </div>
+    <form id="repayment-form">
+      <div class="form-group">
+        <label class="form-label" for="rep-loan">Select Loan</label>
+        <select id="rep-loan" class="form-control" required>
+          <option value="">Choose an active loan...</option>
+          {% for l in active_loans %}
+            {% set ld = l.to_dict() %}
+            <option value="{{ l.id }}" data-outstanding="{{ ld.outstanding_amount }}">
+              {{ ld.borrower_name }} — {{ ld.description }} (Remaining: {{ ld.outstanding_formatted }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="rep-amount">Amount</label>
+          <input type="number" step="0.01" min="0.01" id="rep-amount" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rep-date">Repayment Date</label>
+          <input type="date" id="rep-date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="rep-method">Method</label>
+          <select id="rep-method" class="form-control">
+            {% for pm in payment_methods %}<option value="{{ pm }}">{{ pm }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rep-ref">Reference (optional)</label>
+          <input type="text" id="rep-ref" class="form-control">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="rep-notes">Notes (optional)</label>
+        <textarea id="rep-notes" class="form-control"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="repayment-modal">Cancel</button>
+        <button type="submit" id="rep-submit-btn" class="btn btn-success">Record Repayment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/repayments.js') }}"></script>
+{% endblock %}

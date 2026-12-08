@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Loans — BorrowBack{% endblock %}
+{% block topbar_context %}Loan Ledger &amp; Balances{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Loans</h1>
+    <p class="page-subtitle">
+      Track every rupee lent, expected return dates, and repayment progress.
+      {% if usage.max_active_loans %}
+        ({{ usage.active_loan_count }} / {{ usage.max_active_loans }} active loans on Free Plan)
+      {% endif %}
+    </p>
+  </div>
+  <button type="button" id="add-loan-btn" class="btn btn-primary">
+    <i class="bi bi-plus-lg"></i> Add Loan
+  </button>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <input type="text" id="loan-search" class="form-control search-input" placeholder="Search borrower, description, or reference...">
+    <select id="loan-status-filter" class="form-control" style="width: auto; min-width: 150px;">
+      <option value="">All Statuses</option>
+      <option value="Active">Active (Unsettled)</option>
+      {% for st in statuses %}<option value="{{ st }}">{{ st }}</option>{% endfor %}
+    </select>
+    <select id="loan-category-filter" class="form-control" style="width: auto; min-width: 150px;">
+      <option value="">All Categories</option>
+      {% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+    </select>
+    <select id="loan-sort" class="form-control" style="width: auto; min-width: 165px;">
+      <option value="newest">Sort: Newest First</option>
+      <option value="oldest">Sort: Oldest First</option>
+      <option value="due_asc">Due Date (Soonest)</option>
+      <option value="due_desc">Due Date (Latest)</option>
+      <option value="outstanding_desc">Highest Outstanding</option>
+      <option value="amount_desc">Highest Principal</option>
+      <option value="amount_asc">Lowest Principal</option>
+    </select>
+  </div>
+
+  <div id="loans-table-container">
+    <div class="empty-state"><span class="spinner"></span> Loading loans...</div>
+  </div>
+</div>
+
+<!-- Create / Edit Loan Modal -->
+<div id="loan-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="loan-modal-title">Create Loan</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="loan-modal">&times;</button>
+    </div>
+    <form id="loan-form">
+      <input type="hidden" id="l-id">
+      <div class="form-group">
+        <label class="form-label" for="l-borrower">Borrower</label>
+        <select id="l-borrower" class="form-control" required>
+          <option value="">Select borrower...</option>
+          {% for b in borrowers %}<option value="{{ b.id }}">{{ b.full_name }}</option>{% endfor %}
+        </select>
+        {% if not borrowers %}
+          <p class="form-hint">You need at least one borrower. <a href="{{ url_for('borrowers.borrowers_page') }}">Add a borrower</a>.</p>
+        {% endif %}
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="l-amount">Loan Amount ({{ current_user.preferred_currency }})</label>
+          <input type="number" step="0.01" min="0.01" id="l-amount" class="form-control" required placeholder="10000">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="l-category">Category</label>
+          <select id="l-category" class="form-control">
+            {% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="l-loan-date">Loan Date</label>
+          <input type="date" id="l-loan-date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="l-due-date">Expected Repayment Date</label>
+          <input type="date" id="l-due-date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="l-method">Payment Method</label>
+          <select id="l-method" class="form-control">
+            {% for pm in payment_methods %}<option value="{{ pm }}">{{ pm }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="l-ref">Transaction Reference</label>
+          <input type="text" id="l-ref" class="form-control" placeholder="Optional UTR / ref">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="l-desc">Description</label>
+        <input type="text" id="l-desc" class="form-control" required placeholder="Reason for lending">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="l-notes">Notes (optional)</label>
+        <textarea id="l-notes" class="form-control"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="loan-modal">Cancel</button>
+        <button type="submit" id="l-submit-btn" class="btn btn-primary">Save Loan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Quick Record Repayment Modal -->
+<div id="quick-repay-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Record Repayment</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-repay-modal">&times;</button>
+    </div>
+    <form id="quick-repay-form">
+      <input type="hidden" id="qr-loan-id">
+      <p id="qr-loan-label" class="text-muted mb-2"></p>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="qr-amount">Repayment Amount</label>
+          <input type="number" step="0.01" min="0.01" id="qr-amount" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="qr-date">Repayment Date</label>
+          <input type="date" id="qr-date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="qr-method">Payment Method</label>
+          <select id="qr-method" class="form-control">
+            {% for pm in payment_methods %}<option value="{{ pm }}">{{ pm }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="qr-ref">Reference (optional)</label>
+          <input type="text" id="qr-ref" class="form-control">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="qr-notes">Notes (optional)</label>
+        <textarea id="qr-notes" class="form-control"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="quick-repay-modal">Cancel</button>
+        <button type="submit" id="qr-submit-btn" class="btn btn-success">Record Repayment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/loans.js') }}"></script>
+{% endblock %}

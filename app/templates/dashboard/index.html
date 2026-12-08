@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — BorrowBack{% endblock %}
+{% block topbar_context %}Financial Overview{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Welcome back, {{ current_user.full_name.split()[0] }}</h1>
+    <p class="page-subtitle">Here is your live lending summary calculated from your ledger.</p>
+  </div>
+  <div class="flex gap-2 wrap">
+    <a href="{{ url_for('borrowers.borrowers_page') }}" class="btn btn-secondary">
+      <i class="bi bi-person-plus"></i> Borrowers
+    </a>
+    <button type="button" id="open-quick-loan-btn" class="btn btn-primary">
+      <i class="bi bi-plus-lg"></i> Add New Loan
+    </button>
+  </div>
+</div>
+
+{% if alerts.notifications %}
+  <div class="alert alert-warning mb-3">
+    <div>
+      <strong><i class="bi bi-bell-fill"></i> Repayment Alerts ({{ alerts.notifications|length }}):</strong>
+      {{ alerts.notifications[0].message }}
+      {% if alerts.notifications|length > 1 %}
+        <a href="{{ url_for('reminders.reminders_page') }}" style="font-weight: 600; margin-left: 6px;">View all alerts</a>
+      {% endif %}
+    </div>
+    <a href="{{ url_for('reminders.reminders_page') }}" class="btn btn-secondary btn-sm">Open Reminders</a>
+  </div>
+{% endif %}
+
+<!-- KPI Overview Cards -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Money Lent</span>
+      <span class="kpi-icon" style="background: var(--primary-soft); color: var(--primary);"><i class="bi bi-arrow-up-right"></i></span>
+    </div>
+    <div class="kpi-value" id="stat-total-lent">{{ stats.total_lent_formatted }}</div>
+    <div class="kpi-meta">{{ stats.total_loans }} total loan records</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Total Received</span>
+      <span class="kpi-icon" style="background: var(--success-soft); color: var(--success);"><i class="bi bi-check2-circle"></i></span>
+    </div>
+    <div class="kpi-value" id="stat-total-received">{{ stats.total_received_formatted }}</div>
+    <div class="kpi-meta">{{ stats.fully_repaid_count }} fully repaid loans</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Outstanding Amount</span>
+      <span class="kpi-icon" style="background: var(--warning-soft); color: #B45309;"><i class="bi bi-hourglass-split"></i></span>
+    </div>
+    <div class="kpi-value" id="stat-outstanding" style="color: var(--primary);">{{ stats.total_outstanding_formatted }}</div>
+    <div class="kpi-meta">{{ stats.active_loans_count }} active loans</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-top">
+      <span class="kpi-label">Overdue &amp; Upcoming</span>
+      <span class="kpi-icon" style="background: var(--danger-soft); color: var(--danger);"><i class="bi bi-exclamation-triangle"></i></span>
+    </div>
+    <div class="kpi-value" id="stat-overdue-count">{{ stats.overdue_loans_count }} <span style="font-size: 14px; font-weight: 500; color: var(--text-secondary);">overdue</span></div>
+    <div class="kpi-meta">{{ stats.upcoming_repayments_count }} due within 7 days</div>
+  </div>
+</div>
+
+<div class="grid-dashboard-main">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Monthly Lending vs. Repayments</h3>
+        <p class="card-subtitle">6-month cashflow trend from recorded loans &amp; repayments</p>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="dashboardMonthlyChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Repayment Mix</h3>
+        <p class="card-subtitle">Received vs. outstanding balance</p>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="dashboardRepaymentChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2 mb-3">
+  <!-- Upcoming Repayments -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Upcoming Repayments (7 Days)</h3>
+        <p class="card-subtitle">Scheduled returns coming up soon</p>
+      </div>
+      <a href="{{ url_for('loans.loans_page') }}" class="btn btn-ghost btn-sm">All Loans</a>
+    </div>
+    {% if stats.upcoming_repayments %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Borrower</th>
+              <th>Due Date</th>
+              <th class="text-right">Outstanding</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for loan in stats.upcoming_repayments %}
+              <tr>
+                <td>
+                  <div class="fw-600">{{ loan.borrower_name }}</div>
+                  <div class="text-muted" style="font-size: 12px;">{{ loan.description }}</div>
+                </td>
+                <td>{{ loan.expected_repayment_date }}</td>
+                <td class="text-right fw-600">{{ loan.outstanding_formatted }}</td>
+                <td class="text-right"><a href="{{ url_for('loans.loan_detail_page', loan_id=loan.id) }}" class="btn btn-secondary btn-sm">View</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding: 24px 12px;">
+        <p style="margin: 0;">No repayments due in the next 7 days.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Overdue Repayments -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Overdue Repayments</h3>
+        <p class="card-subtitle">Loans past their expected return date</p>
+      </div>
+      <a href="{{ url_for('reminders.reminders_page') }}" class="btn btn-ghost btn-sm">Send Reminder</a>
+    </div>
+    {% if stats.overdue_loans %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Borrower</th>
+              <th>Expected</th>
+              <th class="text-right">Outstanding</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for loan in stats.overdue_loans %}
+              <tr>
+                <td>
+                  <div class="fw-600">{{ loan.borrower_name }}</div>
+                  <div class="text-muted" style="font-size: 12px;">{{ loan.description }}</div>
+                </td>
+                <td><span class="badge badge-danger">{{ loan.expected_repayment_date }}</span></td>
+                <td class="text-right fw-600 text-danger">{{ loan.outstanding_formatted }}</td>
+                <td class="text-right"><a href="{{ url_for('loans.loan_detail_page', loan_id=loan.id) }}" class="btn btn-secondary btn-sm">Open</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding: 24px 12px;">
+        <p style="margin: 0;">No overdue loans right now.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Recent Lending Records -->
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Recent Lending Records</h3>
+      <p class="card-subtitle">Latest loans created in your account</p>
+    </div>
+    <a href="{{ url_for('loans.loans_page') }}" class="btn btn-secondary btn-sm">Manage All Loans</a>
+  </div>
+  {% if stats.recent_loans %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Borrower</th>
+            <th>Description</th>
+            <th>Loan Date</th>
+            <th>Due Date</th>
+            <th>Principal</th>
+            <th>Outstanding</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for loan in stats.recent_loans %}
+            <tr>
+              <td class="fw-600">{{ loan.borrower_name }}</td>
+              <td>{{ loan.description }}</td>
+              <td>{{ loan.loan_date }}</td>
+              <td>{{ loan.expected_repayment_date }}</td>
+              <td>{{ loan.principal_formatted }}</td>
+              <td class="fw-600">{{ loan.outstanding_formatted }}</td>
+              <td>
+                <span class="badge {% if loan.status == 'Fully Paid' %}badge-success{% elif loan.status == 'Overdue' %}badge-danger{% elif loan.status == 'Partially Paid' %}badge-primary{% else %}badge-warning{% endif %}">{{ loan.status }}</span>
+              </td>
+              <td class="text-right"><a href="{{ url_for('loans.loan_detail_page', loan_id=loan.id) }}" class="btn btn-ghost btn-sm">Details</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-wallet2"></i></div>
+      <h3>No loans recorded yet</h3>
+      <p>Add a borrower and create your first loan to track repayments and reminders automatically.</p>
+      <a href="{{ url_for('borrowers.borrowers_page') }}" class="btn btn-primary">Add Your First Borrower</a>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Quick Add Loan Modal -->
+<div id="quick-loan-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3>Add New Loan</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-modal="quick-loan-modal">&times;</button>
+    </div>
+    <form id="quick-loan-form">
+      <div class="form-group">
+        <label class="form-label" for="ql-borrower">Borrower</label>
+        <select id="ql-borrower" class="form-control" required>
+          <option value="">Select borrower...</option>
+          {% for b in borrowers %}
+            <option value="{{ b.id }}">{{ b.full_name }}</option>
+          {% endfor %}
+        </select>
+        {% if not borrowers %}
+          <p class="form-hint">No borrowers yet. <a href="{{ url_for('borrowers.borrowers_page') }}">Add a borrower first</a>.</p>
+        {% endif %}
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="ql-amount">Amount ({{ current_user.preferred_currency }})</label>
+          <input id="ql-amount" type="number" step="0.01" min="0.01" class="form-control" required placeholder="5000">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ql-category">Category</label>
+          <select id="ql-category" class="form-control">
+            {% for cat in categories %}<option value="{{ cat }}">{{ cat }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="ql-loan-date">Loan Date</label>
+          <input id="ql-loan-date" type="date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ql-due-date">Expected Repayment Date</label>
+          <input id="ql-due-date" type="date" class="form-control" value="{{ today_iso }}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="ql-method">Payment Method</label>
+          <select id="ql-method" class="form-control">
+            {% for pm in payment_methods %}<option value="{{ pm }}">{{ pm }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ql-ref">Transaction Reference (optional)</label>
+          <input id="ql-ref" type="text" class="form-control" placeholder="UPI / NEFT ref">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ql-desc">Description</label>
+        <input id="ql-desc" type="text" class="form-control" required placeholder="e.g., Rent split or medical help">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ql-notes">Notes (optional)</label>
+        <textarea id="ql-notes" class="form-control" placeholder="Additional context..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="quick-loan-modal">Cancel</button>
+        <button type="submit" id="ql-submit-btn" class="btn btn-primary">Save Loan</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.DASHBOARD_DATA = {
+  monthly: {{ stats.monthly_chart|tojson }},
+  received: {{ stats.total_received|tojson }},
+  outstanding: {{ stats.total_outstanding|tojson }}
+};
+</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
